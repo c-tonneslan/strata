@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>strata report: {{.Module}}</title>
+<script src="https://unpkg.com/cytoscape@3.30.0/dist/cytoscape.min.js"></script>
+<style>
+  body { margin: 0; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; background: #0f1115; color: #e6e8ee; }
+  header { padding: 18px 28px; border-bottom: 1px solid #232a39; background: #0c0e13; }
+  header h1 { margin: 0; font-size: 20px; color: #ffb547; font-weight: 600; }
+  header .meta { color: #8a93a6; font-size: 13px; margin-top: 4px; }
+  main { display: grid; grid-template-columns: 320px 1fr; min-height: calc(100vh - 64px); }
+  aside { border-right: 1px solid #232a39; overflow-y: auto; background: #11141b; }
+  aside .commit {
+    padding: 14px 18px; border-bottom: 1px solid #1a1f29; cursor: pointer;
+  }
+  aside .commit:hover { background: #161b25; }
+  aside .commit.active { background: #1c2331; border-left: 3px solid #ffb547; padding-left: 15px; }
+  aside .commit .sha { font-family: ui-monospace, monospace; color: #ffb547; font-size: 12px; }
+  aside .commit .date { color: #8a93a6; font-size: 12px; margin-left: 8px; }
+  aside .commit .subj { color: #e6e8ee; font-size: 13px; margin-top: 4px; line-height: 1.35; }
+  aside .commit .stats { color: #8a93a6; font-size: 11px; margin-top: 6px; display: flex; gap: 12px; }
+  aside .commit .drift { color: #f08a8a; }
+  aside .commit .drift.low { color: #84e1bc; }
+  aside .commit .drift.mid { color: #ffb547; }
+  section { display: flex; flex-direction: column; }
+  #graph { flex: 1; min-height: 400px; background: #0c0e13; }
+  .panel { padding: 16px 24px; border-top: 1px solid #232a39; max-height: 280px; overflow-y: auto; background: #11141b; }
+  .panel h2 { margin: 0 0 8px; font-size: 13px; color: #8a93a6; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 500; }
+  .panel .col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .panel .added { color: #84e1bc; }
+  .panel .removed { color: #f08a8a; }
+  .panel ul { margin: 0; padding-left: 18px; font-family: ui-monospace, monospace; font-size: 12px; }
+  .panel .empty { color: #555c6e; font-style: italic; font-size: 12px; }
+  .commit-header { padding: 16px 24px; border-bottom: 1px solid #232a39; background: #0c0e13; }
+  .commit-header .title { font-size: 14px; color: #e6e8ee; }
+  .commit-header .stats { color: #8a93a6; font-size: 12px; margin-top: 4px; display: flex; gap: 16px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>strata — {{.Module}}</h1>
+  <div class="meta">{{.Count}} commits sampled · generated {{.Generated}}</div>
+</header>
+<main>
+  <aside id="commits"></aside>
+  <section>
+    <div class="commit-header" id="commitHeader"></div>
+    <div id="graph"></div>
+    <div class="panel">
+      <h2>structural changes from previous snapshot</h2>
+      <div class="col">
+        <div>
+          <h2 class="added">packages added</h2>
+          <ul id="pkgsAdded"></ul>
+        </div>
+        <div>
+          <h2 class="removed">packages removed</h2>
+          <ul id="pkgsRemoved"></ul>
+        </div>
+        <div>
+          <h2 class="added">edges added</h2>
+          <ul id="edgesAdded"></ul>
+        </div>
+        <div>
+          <h2 class="removed">edges removed</h2>
+          <ul id="edgesRemoved"></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+const COMMITS = {{.DataJSON}};
+
+function driftClass(d) {
+  if (d < 0.1) return "low";
+  if (d < 0.4) return "mid";
+  return "";
+}
+
+function moduleShort(p, mod) {
+  if (p.startsWith(mod + "/")) return p.slice(mod.length + 1);
+  if (p === mod) return ".";
+  return p;
+}
+
+const mod = {{.Module | printf "%q"}};
+
+function renderSidebar(active) {
+  const el = document.getElementById("commits");
+  el.innerHTML = "";
+  COMMITS.forEach((c, i) => {
+    const div = document.createElement("div");
+    div.className = "commit" + (i === active ? " active" : "");
+    div.onclick = () => render(i);
+    const drift = i === 0 ? "—" : (c.drift * 100).toFixed(0) + "%";
+    const dc = i === 0 ? "" : driftClass(c.drift);
+    div.innerHTML = `
+      <div><span class="sha">${c.short_sha}</span><span class="date">${c.date}</span></div>
+      <div class="subj">${escapeHtml(c.subject)}</div>
+      <div class="stats">
+        <span>${c.pkg_count} pkg · ${c.edge_count} edge</span>
+        <span class="drift ${dc}">drift ${drift}</span>
+      </div>
+    `;
+    el.appendChild(div);
+  });
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+
+function renderHeader(c) {
+  document.getElementById("commitHeader").innerHTML = `
+    <div class="title"><strong>${c.short_sha}</strong> — ${escapeHtml(c.subject)}</div>
+    <div class="stats">
+      <span>${c.author}</span>
+      <span>${c.date}</span>
+      <span>${c.pkg_count} packages</span>
+      <span>${c.edge_count} edges</span>
+    </div>
+  `;
+}
+
+function renderGraph(c) {
+  const nodes = c.packages.map(p => ({
+    data: { id: p, label: moduleShort(p, mod) },
+  }));
+  const edges = c.edges.map((e, i) => ({
+    data: { id: "e" + i, source: e[0], target: e[1] },
+  }));
+  cytoscape({
+    container: document.getElementById("graph"),
+    elements: { nodes, edges },
+    style: [
+      { selector: "node", style: {
+        "background-color": "#ffb547",
+        "label": "data(label)",
+        "color": "#e6e8ee",
+        "font-size": 10,
+        "font-family": "ui-monospace, monospace",
+        "text-valign": "bottom",
+        "text-margin-y": 4,
+        "width": 12, "height": 12,
+      }},
+      { selector: "edge", style: {
+        "line-color": "#3a4459",
+        "target-arrow-color": "#3a4459",
+        "target-arrow-shape": "triangle",
+        "curve-style": "bezier",
+        "width": 1.2,
+        "arrow-scale": 0.7,
+      }},
+    ],
+    layout: { name: "cose", animate: false, idealEdgeLength: 80, nodeOverlap: 12, fit: true, padding: 30 },
+  });
+}
+
+function renderPanel(c) {
+  fill("pkgsAdded", c.pkgs_added, p => moduleShort(p, mod));
+  fill("pkgsRemoved", c.pkgs_removed, p => moduleShort(p, mod));
+  fill("edgesAdded", c.edges_added, e => `${moduleShort(e[0], mod)} → ${moduleShort(e[1], mod)}`);
+  fill("edgesRemoved", c.edges_removed, e => `${moduleShort(e[0], mod)} → ${moduleShort(e[1], mod)}`);
+}
+
+function fill(id, items, fmt) {
+  const el = document.getElementById(id);
+  el.innerHTML = "";
+  if (!items || items.length === 0) {
+    el.innerHTML = '<li class="empty">none</li>';
+    return;
+  }
+  items.forEach(it => {
+    const li = document.createElement("li");
+    li.textContent = fmt(it);
+    el.appendChild(li);
+  });
+}
+
+function render(i) {
+  const c = COMMITS[i];
+  renderSidebar(i);
+  renderHeader(c);
+  renderGraph(c);
+  renderPanel(c);
+}
+
+if (COMMITS.length > 0) render(COMMITS.length - 1);
+</script>
+</body>
+</html>
