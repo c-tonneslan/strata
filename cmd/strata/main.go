@@ -17,6 +17,7 @@ func main() {
 	samples := flag.Int("samples", 10, "number of commits to sample across history")
 	out := flag.String("out", "strata.html", "output HTML report path")
 	verbose := flag.Bool("v", false, "verbose progress logging")
+	force := flag.Bool("f", false, "overwrite an existing output file")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: strata [flags] <repo-path>")
 		fmt.Fprintln(os.Stderr)
@@ -107,6 +108,12 @@ func main() {
 
 	if len(snapshots) == 0 {
 		die("no usable snapshots produced")
+	}
+
+	if !*force {
+		if _, err := os.Stat(*out); err == nil {
+			die("%s already exists (pass -f to overwrite)", *out)
+		}
 	}
 
 	r := &report.Report{

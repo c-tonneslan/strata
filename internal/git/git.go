@@ -48,8 +48,9 @@ func Log(repoPath string) ([]Commit, error) {
 	return commits, nil
 }
 
-// Sample picks n commits evenly spaced across the history. The first and last
-// commits are always included so the report covers the whole timeline.
+// Sample picks n commits evenly spaced across the history. For n>=2 the
+// first and last commits are always included so the report covers the
+// whole timeline; for n==1 just the most recent commit is returned.
 func Sample(commits []Commit, n int) []Commit {
 	if n <= 0 || len(commits) == 0 {
 		return nil
