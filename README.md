@@ -87,3 +87,7 @@ The git package has table-driven sampler tests. The graph package has parse-and-
 - Per-package size deltas. Trivial to add, just kept it out of v1 because the visualization gets noisy.
 - Non-Go repos. The architecture is generic; only the extractor is Go-specific. A treesitter-based extractor for Python or TypeScript would slot in behind the same interface.
 - Streaming output. The report is rendered once at the end; for a long sweep across hundreds of commits, incremental writes would be nice.
+
+## License
+
+MIT
